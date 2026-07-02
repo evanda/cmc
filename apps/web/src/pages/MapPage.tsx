@@ -2,9 +2,15 @@ import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { MapView } from './MapView';
 import { useAuth } from '../auth/AuthProvider';
-import { useAsset, useAssets, useAllWorkOrders, useBuildings, useFloors, useLocations, useOrgSettings, usePois } from '../lib/queries';
+import { useAsset, useAssetCategories, useAssets, useAllWorkOrders, useBuildings, useFloors, useLocations, useOrgSettings, usePois } from '../lib/queries';
 import { countOpenWosByBuilding } from '../lib/map-utils';
-import { buildingsToGeoJSON, floorsToGeoJSON, poisToGeoJSON } from '../lib/map-geojson';
+import {
+  assetsToMapFeatures,
+  buildingsToGeoJSON,
+  floorsToGeoJSON,
+  mergeAssetAndPoiFeatures,
+  poisToGeoJSON,
+} from '../lib/map-geojson';
 
 export function MapPage() {
   const navigate = useNavigate();
@@ -19,6 +25,7 @@ export function MapPage() {
   const canFileWorkOrder = role !== 'trustee' && role != null;
   const { data: org } = useOrgSettings();
   const { data: assets } = useAssets();
+  const { data: categories } = useAssetCategories();
   const { data: buildings } = useBuildings();
   const { data: floors } = useFloors();
   const { data: locations } = useLocations();
@@ -35,10 +42,25 @@ export function MapPage() {
     [buildings],
   );
 
-  const poisGeoJSON = useMemo(
-    () => poisToGeoJSON(pois ?? [], buildingNameById),
-    [pois, buildingNameById],
-  );
+  // Merge placed assets (source of truth for position) with any non-duplicate
+  // POIs, preferring asset geometry so editing an asset's pin moves it on the map.
+  const poisGeoJSON = useMemo(() => {
+    const categoryNameById = new Map((categories ?? []).map((c) => [c.id, c.name]));
+    const locationBuildingById = new Map(
+      (locations ?? []).map((l) => [l.id, l.building_id]).filter((e): e is [string, string] => !!e[1]),
+    );
+    const assetFeatures = assetsToMapFeatures(
+      assets ?? [],
+      categoryNameById,
+      buildingNameById,
+      locationBuildingById,
+    );
+    return mergeAssetAndPoiFeatures(
+      assetFeatures,
+      pois ?? [],
+      poisToGeoJSON(pois ?? [], buildingNameById),
+    );
+  }, [assets, categories, locations, pois, buildingNameById]);
 
   const buildingsGeoJSON = useMemo(
     () => buildingsToGeoJSON(buildings ?? []),
@@ -55,8 +77,8 @@ export function MapPage() {
       <div className="mb-3">
         <h1 className="text-2xl font-semibold text-slate-800">Campus Map</h1>
         <p className="text-sm text-slate-500">
-          {org?.facility_name ?? 'Campus'} — building footprints and equipment POIs. Click a POI to
-          open its asset, or click a building to see its open work orders.
+          {org?.facility_name ?? 'Campus'} — building footprints and placed equipment. Click a marker
+          to open its asset, or click a building to see its open work orders.
         </p>
       </div>
       <MapView

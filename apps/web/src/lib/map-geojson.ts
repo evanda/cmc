@@ -3,7 +3,23 @@
 // Map page (read-only viewer) and the asset MapLocationPicker (placement mode)
 // so both render footprints/floors/POIs identically from one source of truth.
 
-import type { Building, Floor, Poi } from '@cmc/shared';
+import type { Asset, Building, Floor, Poi } from '@cmc/shared';
+
+/** Map an asset category name to a POI `poi_type` so placed assets reuse the
+ * campus map's existing color/legend/filter machinery. Unknown → generic 'asset'. */
+export function categoryToPoiType(categoryName: string | null | undefined): string {
+  const c = (categoryName ?? '').toLowerCase();
+  if (c.includes('hvac')) return 'hvac';
+  if (c.includes('shutoff') || c.includes('utility') || c.includes('infrastructure')) return 'shutoff';
+  if (c.includes('network') || c.includes('/it')) return 'network_hardware';
+  if (c.includes('sound') || c.includes('/av')) return 'sound_system';
+  if (c.includes('fountain') || c.includes('plumb')) return 'fountain';
+  if (c.includes('door') || c.includes('access')) return 'door_controller';
+  if (c.includes('fire')) return 'fire_extinguisher';
+  if (c.includes('security') || c.includes('alarm')) return 'security';
+  if (c.includes('safety')) return 'safety';
+  return 'asset';
+}
 
 export function levelName(level: number): string {
   if (level === -1) return 'Basement';
@@ -77,6 +93,68 @@ export function poisToGeoJSON(
       geometry: p.geometry_geojson,
     })),
   };
+}
+
+/** Placed assets (those carrying their own point geometry) as map features,
+ * shaped like POI features so the campus map can render them through the same
+ * layer/click/level machinery. `poi_type` is derived from the asset category. */
+export function assetsToMapFeatures(
+  assets: Asset[],
+  categoryNameById: Map<string, string>,
+  buildingNameById: Map<string, string>,
+  locationBuildingById: Map<string, string>,
+): GeoJSON.Feature[] {
+  return assets.flatMap((a) => {
+    const geom = a.geometry_geojson as GeoJSON.Point | null;
+    if (!geom?.coordinates) return [];
+    const buildingId = a.location_id ? locationBuildingById.get(a.location_id) : undefined;
+    return [
+      {
+        type: 'Feature' as const,
+        properties: {
+          id: a.id,
+          label: a.name,
+          poi_type: categoryToPoiType(a.category_id ? categoryNameById.get(a.category_id) : null),
+          level: a.level,
+          level_name: a.level != null ? levelName(a.level) : null,
+          building: buildingId ? (buildingNameById.get(buildingId) ?? null) : null,
+          notes: a.notes,
+          linked_asset_id: a.id,
+        },
+        geometry: geom,
+      },
+    ];
+  });
+}
+
+/**
+ * Merge placed assets and POIs into one point collection, preferring asset
+ * geometry: a POI that duplicates an asset (same `linked_asset_id`, or same
+ * label as a placed asset's name) is dropped so the asset's own position wins.
+ * Non-asset POIs (building/area/standalone utility markers) are kept.
+ */
+export function mergeAssetAndPoiFeatures(
+  assetFeatures: GeoJSON.Feature[],
+  pois: Poi[],
+  poisAsFeatures: GeoJSON.FeatureCollection | undefined,
+): GeoJSON.FeatureCollection | undefined {
+  const placedAssetIds = new Set(
+    assetFeatures.map((f) => f.properties?.linked_asset_id as string).filter(Boolean),
+  );
+  const placedAssetNames = new Set(
+    assetFeatures.map((f) => String(f.properties?.label ?? '').toLowerCase()).filter(Boolean),
+  );
+  const poiById = new Map(pois.map((p) => [p.id, p]));
+  const keptPoiFeatures = (poisAsFeatures?.features ?? []).filter((f) => {
+    const p = poiById.get(f.properties?.id as string);
+    const linkedId = p?.linked_asset_id ?? (f.properties?.linked_asset_id as string | null);
+    if (linkedId && placedAssetIds.has(linkedId)) return false;
+    const label = String(f.properties?.label ?? '').toLowerCase();
+    if (label && placedAssetNames.has(label)) return false;
+    return true;
+  });
+  const features = [...assetFeatures, ...keptPoiFeatures];
+  return features.length > 0 ? { type: 'FeatureCollection', features } : undefined;
 }
 
 /** Floorplan raster overlays: DB floors that carry a drawn image + geo corners.

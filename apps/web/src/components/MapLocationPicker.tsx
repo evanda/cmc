@@ -301,10 +301,15 @@ export function MapLocationPicker({
   function handleLevel(l: Level) {
     setLevel(l);
     levelRef.current = l;
-    // Keep the placed pin on the newly selected floor.
-    if (markerRef.current) {
-      const p = markerRef.current.getLngLat();
+    // Keep the placed pin on the newly selected floor. Fall back to the current
+    // value's coords when the marker hasn't been created yet (map still loading),
+    // so the saved level always matches what the readout shows.
+    const m = markerRef.current;
+    if (m) {
+      const p = m.getLngLat();
       onChangeRef.current({ lng: p.lng, lat: p.lat, level: numericLevel(l) });
+    } else if (value) {
+      onChangeRef.current({ lng: value.lng, lat: value.lat, level: numericLevel(l) });
     }
   }
 
