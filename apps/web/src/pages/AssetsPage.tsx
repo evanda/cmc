@@ -14,12 +14,21 @@ import {
   useBuildings,
   useCreateAsset,
   useDeleteAsset,
+  useFloors,
   useLocations,
+  usePois,
   useUpdateAsset,
 } from '../lib/queries';
 import { useAuth } from '../auth/AuthProvider';
 import { Button, EmptyState, Field, Modal, inputClass } from '../components/ui';
-import { LocationPicker, type PlacedPoint } from '../components/LocationPicker';
+import { MapLocationPicker, type PlacedPoint } from '../components/MapLocationPicker';
+import {
+  buildingsToGeoJSON,
+  floorImageOverlays,
+  floorsToGeoJSON,
+  poisToGeoJSON,
+  type FloorImageOverlay,
+} from '../lib/map-geojson';
 
 const CAMPUS_DEFAULT: [number, number] = [-84.6879, 33.9441];
 
@@ -32,6 +41,34 @@ export function campusCenter(buildings: Building[]): [number, number] {
     }
   }
   return CAMPUS_DEFAULT;
+}
+
+/** Build the MapLocationPicker context layers (footprints, floors, POIs, drawn
+ * floorplans) from the DB. Shared by the assets list and the asset detail edit. */
+export function useAssetMapLayers(): {
+  buildingsGeoJSON?: GeoJSON.FeatureCollection;
+  floorsGeoJSON?: GeoJSON.FeatureCollection;
+  poisGeoJSON?: GeoJSON.FeatureCollection;
+  floorImages: FloorImageOverlay[];
+} {
+  const buildings = useBuildings();
+  const floors = useFloors();
+  const pois = usePois();
+  const buildingNameById = useMemo(
+    () => new Map((buildings.data ?? []).map((b) => [b.id, b.name])),
+    [buildings.data],
+  );
+  const buildingsGeoJSON = useMemo(
+    () => buildingsToGeoJSON(buildings.data ?? []),
+    [buildings.data],
+  );
+  const floorsGeoJSON = useMemo(() => floorsToGeoJSON(floors.data ?? []), [floors.data]);
+  const poisGeoJSON = useMemo(
+    () => poisToGeoJSON(pois.data ?? [], buildingNameById),
+    [pois.data, buildingNameById],
+  );
+  const floorImages = useMemo(() => floorImageOverlays(floors.data ?? []), [floors.data]);
+  return { buildingsGeoJSON, floorsGeoJSON, poisGeoJSON, floorImages };
 }
 
 const critStyle: Record<Criticality, string> = {
@@ -50,6 +87,7 @@ export function AssetsPage() {
   const create = useCreateAsset();
   const update = useUpdateAsset();
   const remove = useDeleteAsset();
+  const mapLayers = useAssetMapLayers();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const buildingParam = searchParams.get('building');
@@ -226,6 +264,10 @@ export function AssetsPage() {
           categories={(categories.data ?? []).map((c) => ({ id: c.id, name: c.name }))}
           locations={(locations.data ?? []).map((l) => ({ id: l.id, name: l.name }))}
           center={campusCenter(buildings.data ?? [])}
+          buildingsGeoJSON={mapLayers.buildingsGeoJSON}
+          floorsGeoJSON={mapLayers.floorsGeoJSON}
+          poisGeoJSON={mapLayers.poisGeoJSON}
+          floorImages={mapLayers.floorImages}
           onClose={() => setShowForm(false)}
           onSubmit={async (values) => {
             if (editing) await update.mutateAsync({ id: editing.id, ...values });
@@ -243,6 +285,10 @@ export function AssetForm({
   categories,
   locations,
   center,
+  buildingsGeoJSON,
+  floorsGeoJSON,
+  poisGeoJSON,
+  floorImages,
   onClose,
   onSubmit,
 }: {
@@ -250,6 +296,10 @@ export function AssetForm({
   categories: { id: string; name: string }[];
   locations: { id: string; name: string }[];
   center: [number, number];
+  buildingsGeoJSON?: GeoJSON.FeatureCollection;
+  floorsGeoJSON?: GeoJSON.FeatureCollection;
+  poisGeoJSON?: GeoJSON.FeatureCollection;
+  floorImages?: FloorImageOverlay[];
   onClose: () => void;
   onSubmit: (values: import('@cmc/shared').AssetForm) => Promise<void>;
 }) {
@@ -400,7 +450,15 @@ export function AssetForm({
           />
         </Field>
         <Field label="Map location (optional)">
-          <LocationPicker value={mapPin} onChange={setMapPin} center={center} />
+          <MapLocationPicker
+            value={mapPin}
+            onChange={setMapPin}
+            center={center}
+            buildingsGeoJSON={buildingsGeoJSON}
+            floorsGeoJSON={floorsGeoJSON}
+            poisGeoJSON={poisGeoJSON}
+            floorImages={floorImages}
+          />
         </Field>
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>
