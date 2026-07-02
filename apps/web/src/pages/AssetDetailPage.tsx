@@ -14,7 +14,7 @@ import {
 import { ds } from '../lib/datasource';
 import { WorkOrderModal } from './WorkOrderModal';
 import { QrLabelModal } from './QrLabelModal';
-import { AssetForm, campusCenter } from './AssetsPage';
+import { AssetForm, campusCenter, useAssetMapLayers } from './AssetsPage';
 import { PmForm } from './PmSchedulesPage';
 import {
   useAddAssetPhoto,
@@ -70,6 +70,7 @@ export function AssetDetailPage() {
   const categories = useAssetCategories();
   const locations = useLocations();
   const buildings = useBuildings();
+  const mapLayers = useAssetMapLayers();
   const { data: allPois } = usePois();
   const linkedPoi = allPois?.find((p) => p.linked_asset_id === id);
   const users = useUsers();
@@ -459,6 +460,10 @@ export function AssetDetailPage() {
           categories={(categories.data ?? []).map((c) => ({ id: c.id, name: c.name }))}
           locations={(locations.data ?? []).map((l) => ({ id: l.id, name: l.name }))}
           center={campusCenter(buildings.data ?? [])}
+          buildingsGeoJSON={mapLayers.buildingsGeoJSON}
+          floorsGeoJSON={mapLayers.floorsGeoJSON}
+          poisGeoJSON={mapLayers.poisGeoJSON}
+          floorImages={mapLayers.floorImages}
           onClose={() => setShowEdit(false)}
           onSubmit={async (values) => {
             await updateAsset.mutateAsync({ id, ...values });
