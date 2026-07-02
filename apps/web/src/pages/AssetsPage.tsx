@@ -476,6 +476,19 @@ export function AssetForm({
             poisGeoJSON={poisGeoJSON}
             floorImages={floorImages}
           />
+          <p className="mt-1 text-xs text-slate-500">
+            Click the map to place or move the pin; use the floor switcher to set its level. For
+            precise coordinates you can also reposition in{' '}
+            <a
+              href="https://geojson.io"
+              target="_blank"
+              rel="noreferrer"
+              className="text-blue-600 hover:underline"
+            >
+              geojson.io
+            </a>
+            .
+          </p>
         </Field>
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>

@@ -188,7 +188,7 @@ export function AssetDetailPage() {
                 <Row
                   label="Map location"
                   value={
-                    <Link to={`/map?asset=${id}`} className="text-blue-600 hover:underline">
+                    <Link to={`/campus?asset=${id}`} className="text-blue-600 hover:underline">
                       {`${a.geometry_geojson.coordinates[1].toFixed(5)}, ${a.geometry_geojson.coordinates[0].toFixed(5)}${a.level != null ? ` · level ${a.level}` : ''}`}
                       {' — View on map →'}
                     </Link>
