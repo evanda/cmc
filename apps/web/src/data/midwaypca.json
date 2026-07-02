@@ -1244,7 +1244,7 @@
       "building": null,
       "criticality": "high",
       "make": null,
-      "notes": "Example non-HVAC POI — main water shutoff. Reposition in geojson.io.",
+      "notes": "Main water shutoff — basement, behind the 2009 sanctuary.",
       "geometry_geojson": {
         "type": "Point",
         "coordinates": [

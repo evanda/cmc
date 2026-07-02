@@ -495,11 +495,6 @@ export function useRunPmJob() {
   });
 }
 
-// ── map POIs (plan §5.4) ─────────────────────────────────────────────────────
-export function usePois() {
-  return useQuery({ queryKey: ['pois'], queryFn: () => ds.listPois() });
-}
-
 // ── Fleet / vehicles (plan §4.4) ─────────────────────────────────────────────
 export function useVehicles() {
   return useQuery({ queryKey: ['vehicles'], queryFn: () => ds.listVehicles() });

@@ -58,7 +58,7 @@ from (values
   ('MHPG2', 'hvac', 'hvac', 1, '{"type": "Point", "coordinates": [-84.6889124, 33.9435383]}'::jsonb, 'All classrooms except the far end of the building. Outside, side closest to the pavilion and field.', (SELECT id FROM public.buildings WHERE name = 'Gym / Middle School' LIMIT 1)),
   ('MHPG3', 'hvac', 'hvac', 1, '{"type": "Point", "coordinates": [-84.6888792, 33.9435356]}'::jsonb, 'All classrooms except the far end of the building. Outside, side closest to the pavilion and field.', (SELECT id FROM public.buildings WHERE name = 'Gym / Middle School' LIMIT 1)),
   ('WU1', 'hvac', 'hvac', 1, '{"type": "Point", "coordinates": [-84.6885599, 33.9437792]}'::jsonb, 'Colloquium classroom. Wall unit attached to the wall closest to the church.', (SELECT id FROM public.buildings WHERE name = 'Gym / Middle School' LIMIT 1)),
-  ('Main Water Shutoff', 'shutoff', 'shutoff', -1, '{"type": "Point", "coordinates": [-84.6882169, 33.9441392]}'::jsonb, 'Example non-HVAC POI — main water shutoff. Reposition in geojson.io.', NULL)
+  ('Main Water Shutoff', 'shutoff', 'shutoff', -1, '{"type": "Point", "coordinates": [-84.6882169, 33.9441392]}'::jsonb, 'Main water shutoff — basement, behind the 2009 sanctuary.', NULL)
 ) as v(label, poi_type, icon, level, geometry_geojson, notes, building_id)
 where not exists (
   select 1 from public.pois p where p.label = v.label

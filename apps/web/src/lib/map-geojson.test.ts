@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { Asset, Floor, Poi } from '@cmc/shared';
+import type { Asset, Floor, Location } from '@cmc/shared';
 import {
   assetsToMapFeatures,
+  buildMapMarkers,
   buildingsToGeoJSON,
   categoryToPoiType,
   floorImageOverlays,
   floorsToGeoJSON,
-  mergeAssetAndPoiFeatures,
+  locationsToMapFeatures,
 } from './map-geojson';
 
 const baseFloor = (over: Partial<Floor>): Floor =>
@@ -95,18 +96,19 @@ const asset = (over: Partial<Asset>): Asset =>
     ...over,
   }) as unknown as Asset;
 
-const poi = (over: Partial<Poi>): Poi =>
+const location = (over: Partial<Location>): Location =>
   ({
-    id: 'p1',
-    label: 'AC1',
-    poi_type: 'hvac',
+    id: 'l1',
+    building_id: 'b1',
+    floor_id: null,
+    name: 'Sanctuary',
+    type: 'area',
+    geometry_geojson: { type: 'Point', coordinates: [1, 1] },
     level: 1,
-    linked_asset_id: null,
-    geometry_geojson: { type: 'Point', coordinates: [0, 0] },
-    notes: null,
+    notes: 'by the pulpit',
     deleted_at: null,
     ...over,
-  }) as unknown as Poi;
+  }) as unknown as Location;
 
 describe('assetsToMapFeatures', () => {
   it('emits a feature per placed asset, typed by category, skipping unplaced', () => {
@@ -121,40 +123,39 @@ describe('assetsToMapFeatures', () => {
   });
 });
 
-describe('mergeAssetAndPoiFeatures (prefer asset geometry)', () => {
-  const catById = new Map([['cat-hvac', 'HVAC']]);
-  it('drops a POI that duplicates a placed asset by name, keeping the asset', () => {
-    const assetFeatures = assetsToMapFeatures([asset({})], catById, new Map(), new Map());
-    const pois = [poi({ id: 'p1', label: 'AC1' })];
-    const merged = mergeAssetAndPoiFeatures(
-      assetFeatures,
-      pois,
-      { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { id: 'p1', label: 'AC1', linked_asset_id: null }, geometry: { type: 'Point', coordinates: [0, 0] } }] },
+describe('locationsToMapFeatures', () => {
+  it('emits a feature per located place, carrying notes and type; skips unplaced', () => {
+    const feats = locationsToMapFeatures(
+      [location({}), location({ id: 'l2', name: 'Closet', geometry_geojson: null as never })],
+      new Map([['b1', 'Church']]),
     );
-    expect(merged?.features).toHaveLength(1);
-    // the surviving feature is the asset (its own coordinates), not the POI
-    expect(merged?.features[0].properties?.linked_asset_id).toBe('a1');
-    expect(merged?.features[0].geometry).toMatchObject({ coordinates: [-84.5, 33.9] });
+    expect(feats).toHaveLength(1);
+    expect(feats[0].properties).toMatchObject({
+      location_id: 'l1',
+      label: 'Sanctuary',
+      poi_type: 'area',
+      notes: 'by the pulpit',
+      building: 'Church',
+      linked_asset_id: null,
+    });
   });
 
-  it('drops a POI linked by id even when labels differ', () => {
+  it("defaults poi_type to 'place' when the location has no type", () => {
+    const feats = locationsToMapFeatures([location({ type: null })], new Map());
+    expect(feats[0].properties?.poi_type).toBe('place');
+  });
+});
+
+describe('buildMapMarkers', () => {
+  const catById = new Map([['cat-hvac', 'HVAC']]);
+  it('concatenates placed assets and located places into one collection', () => {
     const assetFeatures = assetsToMapFeatures([asset({})], catById, new Map(), new Map());
-    const pois = [poi({ id: 'p1', label: 'old name', linked_asset_id: 'a1' })];
-    const merged = mergeAssetAndPoiFeatures(assetFeatures, pois, {
-      type: 'FeatureCollection',
-      features: [{ type: 'Feature', properties: { id: 'p1', label: 'old name', linked_asset_id: 'a1' }, geometry: { type: 'Point', coordinates: [0, 0] } }],
-    });
-    expect(merged?.features).toHaveLength(1);
-    expect(merged?.features[0].properties?.linked_asset_id).toBe('a1');
+    const locationFeatures = locationsToMapFeatures([location({})], new Map());
+    const markers = buildMapMarkers(assetFeatures, locationFeatures);
+    expect(markers?.features.map((f) => f.properties?.label).sort()).toEqual(['AC1', 'Sanctuary']);
   });
 
-  it('keeps a standalone POI that matches no asset', () => {
-    const assetFeatures = assetsToMapFeatures([asset({})], catById, new Map(), new Map());
-    const pois = [poi({ id: 'p9', label: 'Main water shutoff', poi_type: 'shutoff' })];
-    const merged = mergeAssetAndPoiFeatures(assetFeatures, pois, {
-      type: 'FeatureCollection',
-      features: [{ type: 'Feature', properties: { id: 'p9', label: 'Main water shutoff', linked_asset_id: null }, geometry: { type: 'Point', coordinates: [1, 1] } }],
-    });
-    expect(merged?.features.map((f) => f.properties?.label).sort()).toEqual(['AC1', 'Main water shutoff']);
+  it('returns undefined when there are no markers', () => {
+    expect(buildMapMarkers([], [])).toBeUndefined();
   });
 });

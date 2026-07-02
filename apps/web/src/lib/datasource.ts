@@ -18,7 +18,6 @@ import type {
   LocationForm,
   OrgSettings,
   OrgSettingsForm,
-  Poi,
   PmSchedule,
   PmScheduleForm,
   ServiceContract,
@@ -112,8 +111,6 @@ export interface DataSource {
   deletePmSchedule(id: string): Promise<void>;
   /** Run the PM engine now (staff only); returns how many WOs it generated. */
   runPmJob(): Promise<{ generated: number; skipped: number }>;
-  // Spatial POIs — map markers linked to assets (plan §5.4).
-  listPois(): Promise<Poi[]>;
   // Fleet / vehicles (plan §4.4).
   listVehicles(): Promise<Vehicle[]>;
   createVehicle(input: VehicleForm): Promise<Vehicle>;
@@ -776,11 +773,6 @@ const supabaseDataSource: DataSource = {
     );
     return { generated: result.generated ?? 0, skipped: result.skipped ?? 0 };
   },
-
-  listPois: async () =>
-    unwrap<Poi[]>(
-      await supabase.from('pois').select('*').is('deleted_at', null).order('label'),
-    ),
 
   listVehicles: async () =>
     unwrap<Vehicle[]>(

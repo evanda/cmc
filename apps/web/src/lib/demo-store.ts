@@ -140,6 +140,7 @@ export function seedBuilding(
       type: l.type,
       geometry_geojson: null,
       level: null,
+      notes: null,
     });
   }
 }

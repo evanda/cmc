@@ -16,17 +16,18 @@ import {
   useDeleteAsset,
   useFloors,
   useLocations,
-  usePois,
   useUpdateAsset,
 } from '../lib/queries';
 import { useAuth } from '../auth/AuthProvider';
 import { Button, EmptyState, Field, Modal, inputClass } from '../components/ui';
 import { MapLocationPicker, type PlacedPoint } from '../components/MapLocationPicker';
 import {
+  assetsToMapFeatures,
+  buildMapMarkers,
   buildingsToGeoJSON,
   floorImageOverlays,
   floorsToGeoJSON,
-  poisToGeoJSON,
+  locationsToMapFeatures,
   type FloorImageOverlay,
 } from '../lib/map-geojson';
 
@@ -53,7 +54,9 @@ export function useAssetMapLayers(): {
 } {
   const buildings = useBuildings();
   const floors = useFloors();
-  const pois = usePois();
+  const assets = useAssets();
+  const categories = useAssetCategories();
+  const locations = useLocations();
   const buildingNameById = useMemo(
     () => new Map((buildings.data ?? []).map((b) => [b.id, b.name])),
     [buildings.data],
@@ -63,10 +66,24 @@ export function useAssetMapLayers(): {
     [buildings.data],
   );
   const floorsGeoJSON = useMemo(() => floorsToGeoJSON(floors.data ?? []), [floors.data]);
-  const poisGeoJSON = useMemo(
-    () => poisToGeoJSON(pois.data ?? [], buildingNameById),
-    [pois.data, buildingNameById],
-  );
+  // Reference markers shown behind the pin for placement context: existing placed
+  // assets + located places (the retired POIs' replacement, migration 0024).
+  const poisGeoJSON = useMemo(() => {
+    const categoryNameById = new Map((categories.data ?? []).map((c) => [c.id, c.name]));
+    const locationBuildingById = new Map(
+      (locations.data ?? [])
+        .map((l) => [l.id, l.building_id] as [string, string])
+        .filter((e) => !!e[1]),
+    );
+    const assetFeatures = assetsToMapFeatures(
+      assets.data ?? [],
+      categoryNameById,
+      buildingNameById,
+      locationBuildingById,
+    );
+    const locationFeatures = locationsToMapFeatures(locations.data ?? [], buildingNameById);
+    return buildMapMarkers(assetFeatures, locationFeatures);
+  }, [assets.data, categories.data, locations.data, buildingNameById]);
   const floorImages = useMemo(() => floorImageOverlays(floors.data ?? []), [floors.data]);
   return { buildingsGeoJSON, floorsGeoJSON, poisGeoJSON, floorImages };
 }
@@ -459,6 +476,19 @@ export function AssetForm({
             poisGeoJSON={poisGeoJSON}
             floorImages={floorImages}
           />
+          <p className="mt-1 text-xs text-slate-500">
+            Click the map to place or move the pin; use the floor switcher to set its level. For
+            precise coordinates you can also reposition in{' '}
+            <a
+              href="https://geojson.io"
+              target="_blank"
+              rel="noreferrer"
+              className="text-blue-600 hover:underline"
+            >
+              geojson.io
+            </a>
+            .
+          </p>
         </Field>
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>

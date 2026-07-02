@@ -84,6 +84,8 @@ export type Location = BaseRow & {
   type: string | null;
   geometry_geojson: GeoJsonPoint | null;
   level: number | null;
+  /** Verbal "where is it" description; absorbs a folded POI's notes (0024). */
+  notes: string | null;
 };
 
 export type AssetCategory = BaseRow & {
