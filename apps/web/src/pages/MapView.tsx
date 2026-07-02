@@ -9,6 +9,8 @@ import { Protocol } from 'pmtiles';
 import { buildLevels, levelLabel, poiLevelFilter, resolveBasemapUrl, type Level } from '../lib/map-utils';
 
 interface SelectedPoi {
+  /** Feature id (asset/location id) — drives the highlight ring on the dot. */
+  id: string | null;
   label: string;
   poi_type: string;
   building: string | null;
@@ -239,6 +241,21 @@ export function MapView({
         },
       });
 
+      // Highlight ring drawn over the selected dot — a larger contrasting outline
+      // so the clicked marker stands out. Filtered to the selected feature id.
+      map.addLayer({
+        id: 'poi-highlight',
+        type: 'circle',
+        source: 'pois',
+        filter: ['==', ['get', 'id'], '__none__'],
+        paint: {
+          'circle-radius': 9,
+          'circle-color': 'rgba(0,0,0,0)',
+          'circle-stroke-color': '#111827',
+          'circle-stroke-width': 3,
+        },
+      });
+
       // Building name labels as HTML markers (no glyph server needed).
       for (const f of buildings.features) {
         const ll = f.properties?.label_lnglat;
@@ -256,6 +273,7 @@ export function MapView({
         if (!p) return;
         setSelectedBuildingName(null);
         setSelected({
+          id: p.id ?? null,
           label: p.label ?? p.poi_type,
           poi_type: p.poi_type,
           building: p.building ?? null,
@@ -349,6 +367,7 @@ export function MapView({
           setLevel(p.level as Level);
         }
         setSelected({
+          id: p.id ?? null,
           label: p.label ?? p.poi_type,
           poi_type: p.poi_type,
           building: p.building ?? null,
@@ -447,6 +466,19 @@ export function MapView({
     if (!map || !map.getLayer('poi')) return;
     map.setFilter('poi', buildPoiFilter(levelRef.current, hiddenTypes) as Parameters<typeof map.setFilter>[1]);
   }, [hiddenTypes]);
+
+  // Move the highlight ring to the selected dot. AND it with the same level/type
+  // filter as the base layer so the ring hides whenever its dot is hidden.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoaded || !map.getLayer('poi-highlight')) return;
+    const idMatch = ['==', ['get', 'id'], selected?.id ?? '__none__'];
+    const base = buildPoiFilter(level, hiddenTypes);
+    map.setFilter(
+      'poi-highlight',
+      (base ? ['all', base, idMatch] : idMatch) as Parameters<typeof map.setFilter>[1],
+    );
+  }, [selected, level, hiddenTypes, mapLoaded]);
 
   return (
     <div className="relative h-[calc(100vh-9rem)] overflow-hidden rounded-lg border border-slate-200">
