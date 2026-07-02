@@ -3,7 +3,7 @@
 // Map page (read-only viewer) and the asset MapLocationPicker (placement mode)
 // so both render footprints/floors/POIs identically from one source of truth.
 
-import type { Asset, Building, Floor, Poi } from '@cmc/shared';
+import type { Asset, Building, Floor, Location } from '@cmc/shared';
 
 /** Map an asset category name to a POI `poi_type` so placed assets reuse the
  * campus map's existing color/legend/filter machinery. Unknown → generic 'asset'. */
@@ -70,31 +70,6 @@ export function buildingsToGeoJSON(buildings: Building[]): GeoJSON.FeatureCollec
   return features.length > 0 ? { type: 'FeatureCollection', features } : undefined;
 }
 
-export function poisToGeoJSON(
-  pois: Poi[],
-  buildingNameById: Map<string, string>,
-): GeoJSON.FeatureCollection | undefined {
-  if (pois.length === 0) return undefined;
-  return {
-    type: 'FeatureCollection',
-    features: pois.map((p) => ({
-      type: 'Feature',
-      properties: {
-        id: p.id,
-        label: p.label,
-        poi_type: p.poi_type,
-        icon: p.icon,
-        level: p.level,
-        level_name: p.level != null ? levelName(p.level) : null,
-        building: p.building_id ? (buildingNameById.get(p.building_id) ?? null) : null,
-        notes: p.notes,
-        linked_asset_id: p.linked_asset_id,
-      },
-      geometry: p.geometry_geojson,
-    })),
-  };
-}
-
 /** Placed assets (those carrying their own point geometry) as map features,
  * shaped like POI features so the campus map can render them through the same
  * layer/click/level machinery. `poi_type` is derived from the asset category. */
@@ -127,33 +102,46 @@ export function assetsToMapFeatures(
   });
 }
 
-/**
- * Merge placed assets and POIs into one point collection, preferring asset
- * geometry: a POI that duplicates an asset (same `linked_asset_id`, or same
- * label as a placed asset's name) is dropped so the asset's own position wins.
- * Non-asset POIs (building/area/standalone utility markers) are kept.
- */
-export function mergeAssetAndPoiFeatures(
-  assetFeatures: GeoJSON.Feature[],
-  pois: Poi[],
-  poisAsFeatures: GeoJSON.FeatureCollection | undefined,
-): GeoJSON.FeatureCollection | undefined {
-  const placedAssetIds = new Set(
-    assetFeatures.map((f) => f.properties?.linked_asset_id as string).filter(Boolean),
-  );
-  const placedAssetNames = new Set(
-    assetFeatures.map((f) => String(f.properties?.label ?? '').toLowerCase()).filter(Boolean),
-  );
-  const poiById = new Map(pois.map((p) => [p.id, p]));
-  const keptPoiFeatures = (poisAsFeatures?.features ?? []).filter((f) => {
-    const p = poiById.get(f.properties?.id as string);
-    const linkedId = p?.linked_asset_id ?? (f.properties?.linked_asset_id as string | null);
-    if (linkedId && placedAssetIds.has(linkedId)) return false;
-    const label = String(f.properties?.label ?? '').toLowerCase();
-    if (label && placedAssetNames.has(label)) return false;
-    return true;
+/** Located places (locations carrying point geometry) as map features. These are
+ * the campus map's non-equipment markers (rooms, areas, and any folded POIs);
+ * `poi_type` reuses the marker legend, defaulting to 'place'. */
+export function locationsToMapFeatures(
+  locations: Location[],
+  buildingNameById: Map<string, string>,
+): GeoJSON.Feature[] {
+  return locations.flatMap((l) => {
+    const geom = l.geometry_geojson as GeoJSON.Point | null;
+    if (!geom?.coordinates) return [];
+    return [
+      {
+        type: 'Feature' as const,
+        properties: {
+          id: l.id,
+          label: l.name,
+          poi_type: l.type ?? 'place',
+          level: l.level,
+          level_name: l.level != null ? levelName(l.level) : null,
+          building: l.building_id ? (buildingNameById.get(l.building_id) ?? null) : null,
+          notes: l.notes,
+          linked_asset_id: null,
+          location_id: l.id,
+        },
+        geometry: geom,
+      },
+    ];
   });
-  const features = [...assetFeatures, ...keptPoiFeatures];
+}
+
+/**
+ * The campus map's marker collection: placed assets (equipment, source of truth
+ * for their own position) plus located places. Replaces the retired `pois` table
+ * (see migration 0024) — every marker is now a real asset or location record.
+ */
+export function buildMapMarkers(
+  assetFeatures: GeoJSON.Feature[],
+  locationFeatures: GeoJSON.Feature[],
+): GeoJSON.FeatureCollection | undefined {
+  const features = [...assetFeatures, ...locationFeatures];
   return features.length > 0 ? { type: 'FeatureCollection', features } : undefined;
 }
 

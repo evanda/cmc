@@ -700,10 +700,6 @@ export const demoDataSource: DataSource = {
     return { generated, skipped };
   },
 
-  // Demo mode: map reads POIs from bundled GeoJSON via the existing fetch path
-  // in MapView. Returning an empty array signals MapView to use the fallback.
-  listPois: async () => [],
-
   listVehicles: async () => (live(vehicles) as typeof vehicles).sort((a, b) => {
     const nameA = a.make ?? '';
     const nameB = b.make ?? '';

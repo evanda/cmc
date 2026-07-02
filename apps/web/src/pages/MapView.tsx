@@ -34,6 +34,7 @@ const POI_COLORS: Record<string, string> = {
   door_controller: '#8b5cf6',
   thermostat: '#10b981',
   asset: '#64748b',
+  place: '#be185d',
 };
 
 const POI_LABELS: Record<string, string> = {
@@ -48,6 +49,7 @@ const POI_LABELS: Record<string, string> = {
   door_controller: 'Door Controller',
   thermostat: 'Thermostat',
   asset: 'Other asset',
+  place: 'Place / area',
 };
 
 function buildPoiFilter(level: Level, hiddenTypes: Set<string>) {

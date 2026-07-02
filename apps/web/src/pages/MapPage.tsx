@@ -2,14 +2,14 @@ import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { MapView } from './MapView';
 import { useAuth } from '../auth/AuthProvider';
-import { useAsset, useAssetCategories, useAssets, useAllWorkOrders, useBuildings, useFloors, useLocations, useOrgSettings, usePois } from '../lib/queries';
+import { useAsset, useAssetCategories, useAssets, useAllWorkOrders, useBuildings, useFloors, useLocations, useOrgSettings } from '../lib/queries';
 import { countOpenWosByBuilding } from '../lib/map-utils';
 import {
   assetsToMapFeatures,
+  buildMapMarkers,
   buildingsToGeoJSON,
   floorsToGeoJSON,
-  mergeAssetAndPoiFeatures,
-  poisToGeoJSON,
+  locationsToMapFeatures,
 } from '../lib/map-geojson';
 
 export function MapPage() {
@@ -30,7 +30,6 @@ export function MapPage() {
   const { data: floors } = useFloors();
   const { data: locations } = useLocations();
   const { data: allWorkOrders } = useAllWorkOrders();
-  const { data: pois } = usePois();
 
   const openWoCountByBuilding = useMemo(
     () => countOpenWosByBuilding(allWorkOrders ?? [], locations ?? []),
@@ -42,8 +41,8 @@ export function MapPage() {
     [buildings],
   );
 
-  // Merge placed assets (source of truth for position) with any non-duplicate
-  // POIs, preferring asset geometry so editing an asset's pin moves it on the map.
+  // Map markers = placed assets (equipment; source of truth for their position)
+  // + located places (rooms/areas). The `pois` table is retired (migration 0024).
   const poisGeoJSON = useMemo(() => {
     const categoryNameById = new Map((categories ?? []).map((c) => [c.id, c.name]));
     const locationBuildingById = new Map(
@@ -55,12 +54,9 @@ export function MapPage() {
       buildingNameById,
       locationBuildingById,
     );
-    return mergeAssetAndPoiFeatures(
-      assetFeatures,
-      pois ?? [],
-      poisToGeoJSON(pois ?? [], buildingNameById),
-    );
-  }, [assets, categories, locations, pois, buildingNameById]);
+    const locationFeatures = locationsToMapFeatures(locations ?? [], buildingNameById);
+    return buildMapMarkers(assetFeatures, locationFeatures);
+  }, [assets, categories, locations, buildingNameById]);
 
   const buildingsGeoJSON = useMemo(
     () => buildingsToGeoJSON(buildings ?? []),

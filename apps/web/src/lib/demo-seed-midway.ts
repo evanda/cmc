@@ -73,6 +73,7 @@ export function applyMidwayReseed() {
       type: 'area',
       geometry_geojson: null,
       level: null,
+      notes: null,
     };
     locations.push(row);
     locationIdByBuilding.set(l.building, row.id);
